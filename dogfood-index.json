@@ -3,14 +3,14 @@
   "line": {
     "repo": "nsiccha/torsten_math",
     "ref": "dogfood",
-    "sha": "aa2b00e466fd180a1178dd0f67bc48495d7789c5"
+    "sha": "4601fbf94b61edcbc4370472bd540eef1b83c9c2"
   },
   "upstream": {
     "repo": "metrumresearchgroup/torsten_math",
     "ref": "develop",
     "sha": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a"
   },
-  "prepared_at": "2026-11-18T19:46:03Z",
+  "prepared_at": "2026-11-28T03:50:26Z",
   "problems": [
     {
       "id": "onecpt-equal-rates",
@@ -568,6 +568,149 @@
           ],
           "result": "not-run",
           "detail": "The publication check reran the correctness tests only. The benchmark source and its original measurements are in ee25a11."
+        }
+      ]
+    },
+    {
+      "id": "rk45-step-limit-exception",
+      "role": "fix",
+      "title": "Chains stop when pmx_solve_rk45 runs out of steps",
+      "summary": "When pmx_solve_rk45 needs more than max_num_steps steps, boost's std::runtime_error reaches Stan unchanged. Since Stan 2.35 the samplers end a chain on any exception other than std::domain_error, so a stiff proposal early in warmup stops chains that completed with Torsten 0.91.2. The bdf and analytical solvers return values for the same proposals.",
+      "repairs": [],
+      "upstream_refs": [
+        {
+          "url": "https://github.com/metrumresearchgroup/Torsten/issues/86",
+          "relation": "reports"
+        }
+      ],
+      "depends_on": [],
+      "requires": [],
+      "draft": {
+        "title": "Comment for Torsten#86: pmx_solve_rk45 throws std::runtime_error at the step limit, which Stan 2.35 and later treat as fatal",
+        "prepared_at": "2026-11-28T03:50:26Z",
+        "body": "The chains stop because of the type of the exception, not because the solver lost accuracy.\n\n**What is thrown.** When `pmx_solve_rk45` needs more than `max_num_steps` steps between two output times, boost::odeint's `max_step_checker` throws `no_progress_error` with the text in this report, `Max number of iterations exceeded (1000000).` It derives from `std::runtime_error`. `PMXOdeintIntegrator::integrate` in `dsolve/pmx_odeint_integrator.hpp` calls `integrate_times` without a handler, so the error reaches Stan as it is. `stan::math::ode_rk45` catches the same error and rethrows it as `std::domain_error`, and Torsten's CVODES integrators throw `std::domain_error` through `sundials_check`.\n\n**Why 0.92.0 and not 0.91.2.** `base_hamiltonian::update_potential_gradient` in Stan decides what a sampler does with an exception from the gradient. Through Stan 2.34 it has `catch (const std::exception& e)`, so every exception rejects the proposal. From Stan 2.35 it has `catch (const std::domain_error& e)`, and any other exception ends the chain. Torsten 0.91.2 bundles Stan 2.33.0, 0.92.0 bundles 2.38.0 and 0.93.0rc1 bundles 2.40.0. The integrator file is the same in all three.\n\n**Why only rk45, and only for some seeds.** Near the starting values of the fit this model is easy for rk45. Early in warmup a sampler also tries values far from them, and some make the system stiff. With `ka = 1e6`, `pmx_solve_rk45` runs through its million steps in a few seconds and throws, while `pmx_solve_bdf` and `pmx_solve_onecpt` return the amounts. Whether and when a chain meets such a proposal depends on its seed, which would explain why another seed completed. I did not run the sampler; what it does with the exception is read from Stan's source.\n\n**Reproducer.** Compiled against the Stan Math tree of Torsten 0.92.0:\n\n```cpp\n#include <stan/math.hpp>\n#include <iostream>\n#include <vector>\n\n// One-compartment model with first-order absorption: depot, central.\nstruct depot_1cmt_ode {\n  template <typename T0, typename T1, typename T2, typename T3>\n  Eigen::Matrix<stan::return_type_t<T0, T1, T2, T3>, -1, 1> operator()(\n      const T0& t, const Eigen::Matrix<T1, -1, 1>& y, const std::vector<T2>& p,\n      const std::vector<T3>& x_r, const std::vector<int>& x_i,\n      std::ostream* msgs) const {\n    Eigen::Matrix<stan::return_type_t<T0, T1, T2, T3>, -1, 1> dydt(2);\n    dydt[0] = -p[2] * y[0];\n    dydt[1] = p[2] * y[0] - p[0] / p[1] * y[1];\n    return dydt;\n  }\n};\n\nint main() {\n  // A dose of 200 into the depot at t = 0, one observation at t = 24.\n  std::vector<double> time{0, 24}, amt{200, 0}, rate{0, 0}, ii{0, 0};\n  std::vector<int> evid{1, 0}, cmt{1, 2}, addl{0, 0}, ss{0, 0};\n  std::vector<double> biovar{1, 1}, tlag{0, 0};\n  std::vector<stan::math::var> theta{0.5, 12, 1e6};  // CL, V, ka\n  try {\n    torsten::pmx_solve_rk45(depot_1cmt_ode(), 2, time, amt, rate, ii, evid,\n                            cmt, addl, ss, theta, biovar, tlag, nullptr);\n    std::cout << \"returned\" << std::endl;\n  } catch (const std::domain_error& e) {\n    std::cout << \"std::domain_error: \" << e.what() << std::endl;\n  } catch (const std::exception& e) {\n    std::cout << \"not a std::domain_error: \" << e.what() << std::endl;\n  }\n  return 0;\n}\n```\n\nOn `develop` at `bb8266ea` it prints `not a std::domain_error: Max number of iterations exceeded (1000000).`\n\n**Repair.** Catch `boost::numeric::odeint::odeint_error` around `integrate_times` and rethrow it as `std::domain_error`: https://github.com/nsiccha/torsten_math/commit/0ebe87e8a53e4d812286883faa39afe08a779667. The commit applies to `develop` unchanged. With it the program prints `std::domain_error: Torsten odeint integrator failed to integrate from t = 0 to t = 24 with max_num_steps = 1000000: Max number of iterations exceeded (1000000).` The existing `test/unit/dsolve/pmx_integrate_ode_rk45_test.cpp` passes 18 of 18 with it and the related change below applied, so successful solves are unchanged.\n\n**Related.** With steady-state records (`ss = 1`) the same proposal still ends the chain after this change, because the steady-state solve rethrows every failure as `std::runtime_error`. That is a separate change: https://github.com/nsiccha/torsten_math/commit/4601fbf94b61edcbc4370472bd540eef1b83c9c2."
+      },
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "0ebe87e8a53e4d812286883faa39afe08a779667",
+            "title": "rk45 integrator: report a spent step budget as std::domain_error",
+            "original": [
+              "0ebe87e8a53e4d812286883faa39afe08a779667"
+            ]
+          }
+        ],
+        "why_together": "One commit holds the integrator change and its two regression tests. It applies to Metrum develop unchanged."
+      },
+      "validation": [
+        {
+          "base": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "C++ reproducer in the draft"
+          ],
+          "result": "failed",
+          "detail": "Upstream bb8266ea printed: not a std::domain_error: Max number of iterations exceeded (1000000)."
+        },
+        {
+          "base": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pmx_ode_recoverable_error_test.cpp",
+            "C++ reproducer in the draft",
+            "test/unit/dsolve/pmx_integrate_ode_rk45_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On upstream bb8266ea with this commit alone, the reproducer printed a std::domain_error and both tests passed. With both commits of this repair, the existing rk45 integrator test passed 18 of 18, so successful solves still match Stan Math's rk45."
+        },
+        {
+          "base": "aa2b00e466fd180a1178dd0f67bc48495d7789c5",
+          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math 5.4.0)",
+          "tests": [
+            "test/unit/pmx_ode_recoverable_error_test.cpp"
+          ],
+          "result": "failed",
+          "detail": "On the dogfood line before the repair, all 5 tests of the final file failed: rk45 threw boost's no_progress_error, and the steady-state solves threw std::runtime_error."
+        },
+        {
+          "base": "4601fbf94b61edcbc4370472bd540eef1b83c9c2",
+          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math 5.4.0)",
+          "tests": [
+            "test/unit/pmx_ode_recoverable_error_test.cpp",
+            "test/unit/pmx_ode_model_test.cpp",
+            "test/unit/pmx_coupled_onecpt_test.cpp",
+            "test/unit/coupled_twocpt_typed_test.cpp",
+            "test/unit/pmx_ss_biovar_infusion_test.cpp",
+            "test/unit/pmx_solve_ode_jacobian_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "At 4601fbf all 5 new tests passed, and so did the 121 tests of five existing ODE and coupled test files."
+        }
+      ]
+    },
+    {
+      "id": "steady-state-failure-exception",
+      "role": "fix",
+      "title": "A failed steady-state solve ends the chain instead of rejecting the proposal",
+      "summary": "The steady-state solves of the ODE and coupled models rethrow every failure as std::runtime_error, including the std::domain_error of an ODE integrator or of KINSOL that cannot handle the proposed values. Since Stan 2.35 that ends the chain. The handler is shared by ss = 1 records of the rk45, bdf, adams and coupled solvers.",
+      "repairs": [],
+      "upstream_refs": [
+        {
+          "url": "https://github.com/metrumresearchgroup/Torsten/issues/86",
+          "relation": "related"
+        }
+      ],
+      "depends_on": [
+        "rk45-step-limit-exception"
+      ],
+      "requires": [],
+      "draft": {
+        "title": "A failed steady-state solve throws std::runtime_error, which ends the chain under Stan 2.35 and later",
+        "prepared_at": "2026-11-28T03:50:26Z",
+        "body": "`PKODEModel` and `PKCoupledModel` solve steady-state records (`ss = 1`) inside a `try` block whose handler, `catch (const std::exception& e)`, rethrows everything as `std::runtime_error(\"Failed to find steady state, ...\")` (`pmx_ode_model.hpp`, `pmx_coupled_model.hpp`). The handler also receives the `std::domain_error` that the ODE integrator or KINSOL throws when it cannot handle the current parameter values, for example `KINSol(...) failed with error flag -6: KIN_MAXITER_REACHED`, and turns it into a `std::runtime_error`.\n\nSince Stan 2.35 that difference decides whether a chain survives. `base_hamiltonian::update_potential_gradient` catches `std::domain_error` and rejects the proposal; it no longer catches any other exception (through Stan 2.34 it caught `std::exception`). So with Torsten 0.92.0, which bundles Stan 2.38.0, a proposal whose steady state cannot be found ends the chain. The handler is shared by `pmx_solve_rk45`, `pmx_solve_bdf`, `pmx_solve_adams` and the coupled solvers; I checked `pmx_solve_rk45`, `pmx_solve_bdf` and `pmx_solve_onecpt_rk45`. It is the steady-state counterpart of metrumresearchgroup/Torsten#86.\n\n**Reproducer.** A steady-state dose with an absorption rate that makes the system too stiff for rk45's step budget, as early warmup proposals can. Compiled against the Stan Math tree of Torsten 0.92.0:\n\n```cpp\n#include <stan/math.hpp>\n#include <iostream>\n#include <vector>\n\n// One-compartment model with first-order absorption: depot, central.\nstruct depot_1cmt_ode {\n  template <typename T0, typename T1, typename T2, typename T3>\n  Eigen::Matrix<stan::return_type_t<T0, T1, T2, T3>, -1, 1> operator()(\n      const T0& t, const Eigen::Matrix<T1, -1, 1>& y, const std::vector<T2>& p,\n      const std::vector<T3>& x_r, const std::vector<int>& x_i,\n      std::ostream* msgs) const {\n    Eigen::Matrix<stan::return_type_t<T0, T1, T2, T3>, -1, 1> dydt(2);\n    dydt[0] = -p[2] * y[0];\n    dydt[1] = p[2] * y[0] - p[0] / p[1] * y[1];\n    return dydt;\n  }\n};\n\nint main() {\n  // A steady-state dose of 200 into the depot every 24 h, one observation.\n  std::vector<double> time{0, 24}, amt{200, 0}, rate{0, 0}, ii{24, 0};\n  std::vector<int> evid{1, 0}, cmt{1, 2}, addl{0, 0}, ss{1, 0};\n  std::vector<double> biovar{1, 1}, tlag{0, 0};\n  std::vector<stan::math::var> theta{0.5, 12, 1e6};  // CL, V, ka\n  try {\n    torsten::pmx_solve_rk45(depot_1cmt_ode(), 2, time, amt, rate, ii, evid,\n                            cmt, addl, ss, theta, biovar, tlag, nullptr);\n    std::cout << \"returned\" << std::endl;\n  } catch (const std::domain_error& e) {\n    std::cout << \"std::domain_error: \" << e.what() << std::endl;\n  } catch (const std::exception& e) {\n    std::cout << \"not a std::domain_error: \" << e.what() << std::endl;\n  }\n  return 0;\n}\n```\n\nOn `develop` at `bb8266ea` it prints:\n\n```\nnot a std::domain_error: Failed to find steady state, due to either system's intrinsic lack of such a state or improper algebra solver controls.\nDetails: Max number of iterations exceeded (1000000).\n```\n\nIt still prints `not a std::domain_error: Failed to find steady state, ...` when the rk45 integrator already reports its step limit as `std::domain_error` (https://github.com/nsiccha/torsten_math/commit/0ebe87e8a53e4d812286883faa39afe08a779667), because the handler converts that error back.\n\n**Repair.** Rethrow a `std::domain_error` as `std::domain_error` with the same text, and any other exception as `std::runtime_error` as before: https://github.com/nsiccha/torsten_math/commit/4601fbf94b61edcbc4370472bd540eef1b83c9c2. With both commits the program prints `std::domain_error: Failed to find steady state, ...`."
+      },
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "4601fbf94b61edcbc4370472bd540eef1b83c9c2",
+            "title": "Steady-state solves: a std::domain_error stays a std::domain_error",
+            "original": [
+              "4601fbf94b61edcbc4370472bd540eef1b83c9c2"
+            ]
+          }
+        ],
+        "why_together": "This commit changes the two steady-state solves and adds three tests to the file the rk45 commit introduces. The two header changes apply to Metrum develop on their own. The tests need the rk45 commit first: they extend its file, and the rk45 steady-state case needs its integrator change."
+      },
+      "validation": [
+        {
+          "base": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "C++ reproducer in the draft"
+          ],
+          "result": "failed",
+          "detail": "Upstream bb8266ea printed a std::runtime_error: not a std::domain_error: Failed to find steady state, due to either system's intrinsic lack of such a state or improper algebra solver controls. Details: Max number of iterations exceeded (1000000). With the rk45 commit alone it was still a std::runtime_error."
+        },
+        {
+          "base": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pmx_ode_recoverable_error_test.cpp",
+            "C++ reproducer in the draft"
+          ],
+          "result": "passed",
+          "detail": "On upstream bb8266ea with both commits, the reproducer printed a std::domain_error and all 5 tests passed."
+        },
+        {
+          "base": "4601fbf94b61edcbc4370472bd540eef1b83c9c2",
+          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math 5.4.0)",
+          "tests": [
+            "test/unit/pmx_ode_recoverable_error_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "At 4601fbf the three steady-state tests passed: a spent ODE step budget with rk45, and an algebra solver held to one iteration with rk45, bdf and the coupled one-compartment solver."
         }
       ]
     }
