@@ -3,14 +3,14 @@
   "line": {
     "repo": "nsiccha/torsten_math",
     "ref": "dogfood",
-    "sha": "4601fbf94b61edcbc4370472bd540eef1b83c9c2"
+    "sha": "a70ec0ca6e960f2f202221ebce65f177f4d168bc"
   },
   "upstream": {
     "repo": "metrumresearchgroup/torsten_math",
     "ref": "develop",
-    "sha": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a"
+    "sha": "f679e574377fbe66f7acd53bce35701edf3149a4"
   },
-  "prepared_at": "2026-11-28T04:08:20Z",
+  "prepared_at": "2026-11-28T07:49:34Z",
   "problems": [
     {
       "id": "onecpt-equal-rates",
@@ -572,65 +572,51 @@
       ]
     },
     {
-      "id": "rk45-step-limit-exception",
-      "role": "fix",
-      "title": "Chains stop when pmx_solve_rk45 runs out of steps",
-      "summary": "When pmx_solve_rk45 needs more than max_num_steps steps, boost's std::runtime_error reaches Stan unchanged. Since Stan 2.35 the samplers end a chain on any exception other than std::domain_error, so a stiff proposal early in warmup stops chains that completed with Torsten 0.91.2. The bdf and analytical solvers return values for the same proposals. Upstream repaired this itself in Torsten 0.92.1 on 28 November 2026 (its issue 86); that repair is not yet in metrumresearchgroup/torsten_math.",
+      "id": "solver-failure-exception-tests",
+      "role": "regression",
+      "title": "Regression tests: a failed ODE or steady-state solve throws std::domain_error",
+      "summary": "Upstream repaired two defects on 28 November 2026 in answer to its issue 86, in metrumresearchgroup/torsten_math f679e57 (the same Torsten code as release 0.92.1): pmx_solve_rk45 reports a spent step budget as std::domain_error, and the steady-state solves of the ODE and coupled models report every failure as std::domain_error. Stan's samplers reject a proposal on std::domain_error and, since Stan 2.35, end the chain on any other exception. The dogfood branch has merged upstream's commit and uses its code in place of the fork's own two repairs. What stays fork-only is the test file test/unit/pmx_ode_recoverable_error_test.cpp; upstream's commit changed no tests.",
       "repairs": [],
       "upstream_refs": [
         {
           "url": "https://github.com/metrumresearchgroup/Torsten/issues/86",
-          "relation": "reports"
+          "relation": "related"
         }
       ],
       "depends_on": [],
       "requires": [],
       "fix": {
         "branch": "dogfood",
-        "commits": [
-          {
-            "sha": "0ebe87e8a53e4d812286883faa39afe08a779667",
-            "title": "rk45 integrator: report a spent step budget as std::domain_error",
-            "original": [
-              "0ebe87e8a53e4d812286883faa39afe08a779667"
-            ]
-          }
+        "commits": [],
+        "originals": [
+          "0ebe87e8a53e4d812286883faa39afe08a779667",
+          "4601fbf94b61edcbc4370472bd540eef1b83c9c2"
         ],
-        "why_together": "One commit holds the integrator change and its two regression tests. It applies to Metrum develop unchanged. Upstream's own repair in Torsten 0.92.1 changes the same call: it converts boost's no_progress_error, while this commit converts the base class odeint_error, which also includes step_adjustment_error. No test here exercises that second case. When upstream's repair reaches torsten_math, it replaces this commit's code change."
+        "why_together": "The two commits added the test file together with the fork's own repairs. Their header changes conflict with upstream's repair, and the merge keeps upstream's code, so on upstream develop both commits reduce to this one file. It has five tests: an rk45 step budget too small for the tolerance, with parameters and with data; the default controls on a stiff system that pmx_solve_bdf solves; the same small budget in a steady-state record; and an algebra solver held to one iteration, under rk45, bdf and the coupled one-compartment solver. The file on the dogfood tip expects upstream's message for a spent step budget and can be added to upstream develop as it stands. No single-commit branch is prepared for it."
       },
       "validation": [
         {
           "base": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a",
           "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
           "tests": [
-            "C++ reproducer (the model of upstream issue 86, ka = 1e6)"
-          ],
-          "result": "failed",
-          "detail": "Upstream bb8266ea printed: not a std::domain_error: Max number of iterations exceeded (1000000)."
-        },
-        {
-          "base": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a",
-          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
-          "tests": [
-            "test/unit/pmx_ode_recoverable_error_test.cpp",
-            "C++ reproducer (the model of upstream issue 86, ka = 1e6)",
-            "test/unit/dsolve/pmx_integrate_ode_rk45_test.cpp"
-          ],
-          "result": "passed",
-          "detail": "On upstream bb8266ea with this commit alone, the reproducer printed a std::domain_error and both tests passed. With both commits of this repair, the existing rk45 integrator test passed 18 of 18, so successful solves still match Stan Math's rk45."
-        },
-        {
-          "base": "aa2b00e466fd180a1178dd0f67bc48495d7789c5",
-          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math 5.4.0)",
-          "tests": [
             "test/unit/pmx_ode_recoverable_error_test.cpp"
           ],
           "result": "failed",
-          "detail": "On the dogfood line before the repair, all 5 tests of the final file failed: rk45 threw boost's no_progress_error, and the steady-state solves threw std::runtime_error."
+          "detail": "On upstream develop before its repair, 0 of 5 tests passed: rk45 threw boost's no_progress_error and the steady-state solves threw std::runtime_error."
         },
         {
-          "base": "4601fbf94b61edcbc4370472bd540eef1b83c9c2",
-          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math 5.4.0)",
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pmx_ode_recoverable_error_test.cpp",
+            "test/unit/dsolve/pmx_integrate_ode_rk45_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On upstream develop with its repair and this file added, 5 of 5 tests passed, and upstream's rk45 integrator test passed 18 of 18."
+        },
+        {
+          "base": "fb54dbcfe8eb6091f6c7043bf4cd6fe8da606b84",
+          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math develop after 5.4.0, with the ARKODE rk45)",
           "tests": [
             "test/unit/pmx_ode_recoverable_error_test.cpp",
             "test/unit/pmx_ode_model_test.cpp",
@@ -640,67 +626,74 @@
             "test/unit/pmx_solve_ode_jacobian_test.cpp"
           ],
           "result": "passed",
-          "detail": "At 4601fbf all 5 new tests passed, and so did the 121 tests of five existing ODE and coupled test files."
+          "detail": "On the dogfood branch right after the merge of upstream's repair, 5 of 5 tests of this file passed, and so did the 121 tests of five existing ODE and coupled test files."
+        },
+        {
+          "base": "a70ec0ca6e960f2f202221ebce65f177f4d168bc",
+          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math develop after 5.4.0, with the ARKODE rk45)",
+          "tests": [
+            "test/unit/pmx_ode_model_test.cpp",
+            "test/unit/pmx_coupled_onecpt_test.cpp",
+            "test/unit/coupled_twocpt_typed_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "The dogfood tip adds the rk45 test commit, which changes test/unit/test_util.hpp. The three existing test files that include it were rebuilt on the tip and passed again: 16 of 16, 1 of 1 and 80 of 80."
         }
       ]
     },
     {
-      "id": "steady-state-failure-exception",
+      "id": "rk45-comparison-test-tolerances",
       "role": "fix",
-      "title": "A failed steady-state solve ends the chain instead of rejecting the proposal",
-      "summary": "The steady-state solves of the ODE and coupled models rethrow every failure as std::runtime_error, including the std::domain_error of an ODE integrator or of KINSOL that cannot handle the proposed values. Since Stan 2.35 that ends the chain. The handler is shared by ss = 1 records of the rk45, bdf, adams and coupled solvers. Upstream changed both handlers in Torsten 0.92.1 on 28 November 2026 to throw std::domain_error for every failure; that change is not yet in metrumresearchgroup/torsten_math.",
+      "title": "rk45 tests require Torsten's and Stan Math's rk45 to agree to float precision",
+      "summary": "Three test files check Torsten's rk45 integrator, which runs boost::odeint, against stan::math::integrate_ode_rk45 and require the two to agree to float precision or to 1e-10. Stan Math's develop branch replaced boost::odeint with SUNDIALS ARKODE in ode_rk45 on 13 October 2026, after its 5.4.0 release. Against that Stan Math the two solvers agree only to within their error control, and 21 of the 30 tests in the three files fail. The commit that repairs the tests changes no solver code; its message records the measurements behind the new bounds, among them that at a tolerance of 1e-12 the two solvers agree to about 1e-12. Released Stan Math through 5.4.0, which Torsten 0.93.0rc2 bundles, still runs boost::odeint in ode_rk45, so upstream meets these failures when it moves to a Stan Math release with the ARKODE integrator.",
       "repairs": [],
-      "upstream_refs": [
-        {
-          "url": "https://github.com/metrumresearchgroup/Torsten/issues/86",
-          "relation": "related"
-        }
-      ],
-      "depends_on": [
-        "rk45-step-limit-exception"
-      ],
+      "upstream_refs": [],
+      "depends_on": [],
       "requires": [],
       "fix": {
         "branch": "dogfood",
         "commits": [
           {
-            "sha": "4601fbf94b61edcbc4370472bd540eef1b83c9c2",
-            "title": "Steady-state solves: a std::domain_error stays a std::domain_error",
+            "sha": "eb1ed6778ceb758578c12caf73be426e876cacef",
+            "title": "rk45 tests: compare with Stan Math's rk45 at the solvers' tolerance",
             "original": [
-              "4601fbf94b61edcbc4370472bd540eef1b83c9c2"
+              "eb1ed6778ceb758578c12caf73be426e876cacef"
             ]
           }
         ],
-        "why_together": "This commit changes the two steady-state solves and adds three tests to the file the rk45 commit introduces. The two header changes apply to Metrum develop on their own. The tests need the rk45 commit first: they extend its file, and the rk45 steady-state case needs its integrator change. Upstream's change in Torsten 0.92.1 is broader, converting every exception, and replaces this commit's code change once it reaches torsten_math."
+        "why_together": "One commit changes four test files and no solver code: it adds two tolerance helpers to test/unit/test_util.hpp and uses them wherever a test compares Torsten's rk45 with Stan Math's. Comparisons of Torsten with itself keep their tight bounds. The commit applies to Metrum develop unchanged. Its message says that Stan Math runs ARKODE since 5.4.0; the change came after that release."
       },
       "validation": [
         {
-          "base": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a",
-          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "base": "fb54dbcfe8eb6091f6c7043bf4cd6fe8da606b84",
+          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math develop after 5.4.0, with the ARKODE rk45)",
           "tests": [
-            "C++ reproducer (the model of upstream issue 86, ka = 1e6)"
+            "test/unit/dsolve/pmx_integrate_ode_rk45_test.cpp",
+            "test/unit/dsolve/generated_ode_functor_test.cpp",
+            "test/unit/mpi/mpi_pmx_rk45_integrator_test.cpp"
           ],
           "result": "failed",
-          "detail": "Upstream bb8266ea printed a std::runtime_error: not a std::domain_error: Failed to find steady state, due to either system's intrinsic lack of such a state or improper algebra solver controls. Details: Max number of iterations exceeded (1000000). With the rk45 commit alone it was still a std::runtime_error."
+          "detail": "Before the commit, on the dogfood branch with upstream's repair merged: 6 of 18 passed in the rk45 integrator test, 0 of 1 in the generated-functor test and 3 of 11 in the population integrator test, which was built without MPI."
         },
         {
-          "base": "bb8266ea6bf2eebdc56e1ba82be230e3b4d70a9a",
+          "base": "a70ec0ca6e960f2f202221ebce65f177f4d168bc",
+          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math develop after 5.4.0, with the ARKODE rk45)",
+          "tests": [
+            "test/unit/dsolve/pmx_integrate_ode_rk45_test.cpp",
+            "test/unit/dsolve/generated_ode_functor_test.cpp",
+            "test/unit/mpi/mpi_pmx_rk45_integrator_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On the dogfood tip: 18 of 18, 1 of 1 and 11 of 11 passed in the same three files. An MPI build was not run."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
           "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
           "tests": [
-            "test/unit/pmx_ode_recoverable_error_test.cpp",
-            "C++ reproducer (the model of upstream issue 86, ka = 1e6)"
+            "test/unit/dsolve/pmx_integrate_ode_rk45_test.cpp"
           ],
           "result": "passed",
-          "detail": "On upstream bb8266ea with both commits, the reproducer printed a std::domain_error and all 5 tests passed."
-        },
-        {
-          "base": "4601fbf94b61edcbc4370472bd540eef1b83c9c2",
-          "native_build": "GCC 15.2.0, C++17, -O1, nsiccha/math at 74d1813da60169ccf55206f8fcce2fcb2857ad8f (Stan Math 5.4.0)",
-          "tests": [
-            "test/unit/pmx_ode_recoverable_error_test.cpp"
-          ],
-          "result": "passed",
-          "detail": "At 4601fbf the three steady-state tests passed: a spent ODE step budget with rk45, and an algebra solver held to one iteration with rk45, bdf and the coupled one-compartment solver."
+          "detail": "Upstream develop without the commit, on Stan Math 5.2.0: 18 of 18 passed in the rk45 integrator test, so the failures need the ARKODE integrator."
         }
       ]
     }
