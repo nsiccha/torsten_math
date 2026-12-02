@@ -52,7 +52,9 @@ namespace torsten {
         res.insert(res.end(), v1.begin(), v1.end());
       }
       if (is_var<T2>::value) res.insert(res.end(), v2.begin(), v2.end());
-      if (is_var<T3>::value) res.insert(res.end(), m3.size(), m3(0));
+      if (is_var<T3>::value && m3.size() != 0) {
+        res.insert(res.end(), m3.data(), m3.data() + m3.size());
+      }
       return res;
     }
 
@@ -82,7 +84,9 @@ namespace torsten {
       if (is_var<T_a>::value) res.push_back(a);
       if (is_var<T_r>::value) res.push_back(r);
       if (is_var<T_ii>::value) res.push_back(ii);
-      if (is_var<T3>::value) res.insert(res.end(), m3.size(), m3(0));
+      if (is_var<T3>::value && m3.size() != 0) {
+        res.insert(res.end(), m3.data(), m3.data() + m3.size());
+      }
       return res;
     }
   }
