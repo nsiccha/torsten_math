@@ -3,6 +3,7 @@
 
 #include <stan/math/prim/fun/value_of.hpp>
 #include <stan/math/prim/meta/return_type.hpp>
+#include <stan/math/prim/err/check_size_match.hpp>
 #include <stan/math/rev/core/callback_vari.hpp>
 #include <stan/math/rev/core/vari.hpp>
 #include <stan/math/rev/core/var.hpp>
@@ -44,9 +45,8 @@ stan::math::var pk_csda(const F& f,
   const complex<double> res = f(complex<double>(theta_d, h), x_r, x_i, msgs);
   const double fx = std::real(res);
   const double g = std::imag(res) / h;
-  // return var(new stan::math::precomp_v_vari(fx, theta.vi_, g));
   return stan::math::make_callback_var(fx, [theta, g](auto& vi) mutable {
-    theta.adj() += g;
+    theta.adj() += vi.adj_ * g;
   });
 
 }
@@ -65,6 +65,7 @@ std::vector<double> pk_csda(const F& f,
   using stan::math::var;
   using std::complex;
   using cplx = complex<double>;
+  stan::math::check_size_match("pk_csda", "y", y.size(), "dy", dy.size());
   const double h = 1.E-20;
   std::vector<cplx> cplx_y(y.size());
   std::transform(y.begin(), y.end(), dy.begin(), cplx_y.begin(),
@@ -72,7 +73,7 @@ std::vector<double> pk_csda(const F& f,
                     return cplx(r, h * i); }
                  );
   const std::vector<cplx> res = f(cplx_y, x_r, x_i, msgs);
-  std::vector<double> g(y.size());
+  std::vector<double> g(res.size());
   std::transform(res.begin(), res.end(), g.begin(),
                  [&h](cplx x) -> double { return std::imag(x)/h; });
   return g;
@@ -88,6 +89,7 @@ std::vector<double> pk_csda(const F& f,
                             const std::vector<double>& dy) {
   using std::complex;
   using cplx = complex<double>;
+  stan::math::check_size_match("pk_csda", "y", y.size(), "dy", dy.size());
   const double h = 1.E-20;
   std::vector<cplx> cplx_y(y.size());
   std::transform(y.begin(), y.end(), dy.begin(), cplx_y.begin(),
@@ -95,7 +97,7 @@ std::vector<double> pk_csda(const F& f,
                     return cplx(r, h * i); }
                  );
   const std::vector<cplx> res = f(cplx_y);
-  std::vector<double> g(y.size());
+  std::vector<double> g(res.size());
   std::transform(res.begin(), res.end(), g.begin(),
                  [&h](cplx x) -> double { return std::imag(x)/h; });
   return g;
