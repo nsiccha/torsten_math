@@ -152,8 +152,8 @@ namespace torsten {
       T_model pkmodel_new(par_new, model_pars...);
 
       std::vector<var> var_new = stan::is_var<T>::value ?
-        pmx_model_vars<T_model>::vars(t1, y_new, rate_new, pkmodel_new.par()) :
-        pmx_model_vars<T_model>::vars(t1, y, rate_new, pkmodel_new.par());
+        pmx_model_vars<T_model>::vars(t1_, y_new, rate_new, pkmodel_new.par()) :
+        pmx_model_vars<T_model>::vars(t1_, y, rate_new, pkmodel_new.par());
       pkmodel_new.solve(y_new, t0_, t1_, rate_new, integ);
       res_d = val_and_grad_nested(y_new, var_new);
     } catch (const std::exception& e) {
