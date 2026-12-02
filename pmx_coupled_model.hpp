@@ -190,7 +190,9 @@ namespace torsten {
     const std::vector<T_par> &par_; /**< parameters */
     const std::vector<double>& x_r_; /**< real data */
     const std::vector<int>& x_i_; /**< integer data */
-    F const& f_;
+    // model_factory receives the functor by value. Own it so that the
+    // returned model remains valid after the factory's copy is destroyed.
+    const F f_;
     int n_ode_;
 
   public:
