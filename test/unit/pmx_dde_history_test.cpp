@@ -42,7 +42,7 @@ var periodic_component(int c, double t, const std::vector<var>& theta,
          / (a - b);
 }
 
-void compare(const var& actual, const var& expected,
+void compare(var actual, var expected,
              const std::vector<var>& params) {
   EXPECT_NEAR(expected.val(), actual.val(), 2e-7);
   stan::math::set_zero_all_adjoints_nested();
@@ -128,7 +128,7 @@ TEST(pmx_dde_history, stationary_values_do_not_imply_stationary_sensitivities) {
   const std::vector<var> theta{0.0};
   const std::vector<double> time{0.0}, amt{0.0}, rate{0.0}, ii{1.0};
   const std::vector<int> evid{1}, cmt{1}, addl{0}, ss{1};
-  const auto result = torsten::pmx_solve_dde_rk45(
+  auto result = torsten::pmx_solve_dde_rk45(
       stationary_value_rhs(), 1, time, amt, rate, ii, evid, cmt, addl, ss,
       theta, Eigen::VectorXd::Constant(1, 0.25), Eigen::VectorXd::Zero(1),
       1e-11, 1e-11, 100000, 1e-8, 1e-8, 100, nullptr);
