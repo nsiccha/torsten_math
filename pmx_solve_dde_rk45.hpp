@@ -11,7 +11,9 @@
 #include <stan/math/torsten/pmx_dde_schedule.hpp>
 #include <stan/math/torsten/pmx_dde_solver.hpp>
 #include <Eigen/Dense>
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -19,6 +21,21 @@
 namespace torsten {
 
   namespace internal {
+
+    // The public controls arrive as doubles, including from stanc. Check
+    // before converting: NaN, infinity and an out-of-range conversion to
+    // long have undefined behavior. Use an exclusive power-of-two bound;
+    // converting LONG_MAX to double can round it up to that invalid value.
+    inline long int pmx_dde_step_count(const char* name, double value) {  // NOLINT(runtime/int)
+      static const char* function = "pmx_solve_dde_rk45";
+      stan::math::check_finite(function, name, value);
+      stan::math::check_greater_or_equal(function, name, value, 1.0);
+      stan::math::check_less(
+          function, name, value,
+          std::ldexp(1.0, std::numeric_limits<long int>::digits));  // NOLINT(runtime/int)
+      // Preserve truncation of representable fractional controls.
+      return static_cast<long int>(value);  // NOLINT(runtime/int)
+    }
 
     inline PMXDdeControls pmx_dde_controls(std::ostream* msgs) {
       PMXDdeControls c;
@@ -32,7 +49,7 @@ namespace torsten {
       PMXDdeControls c = pmx_dde_controls(msgs);
       c.rtol = rtol;
       c.atol = atol;
-      c.max_num_steps = static_cast<long int>(max_num_steps);  // NOLINT(runtime/int)
+      c.max_num_steps = pmx_dde_step_count("max_num_steps", max_num_steps);
       return c;
     }
 
@@ -44,7 +61,8 @@ namespace torsten {
       PMXDdeControls c = pmx_dde_controls(rtol, atol, max_num_steps, msgs);
       c.as_rtol = as_rtol;
       c.as_atol = as_atol;
-      c.as_max_num_steps = static_cast<long int>(as_max_num_steps);  // NOLINT(runtime/int)
+      c.as_max_num_steps
+          = pmx_dde_step_count("steady-state max_num_steps", as_max_num_steps);
       return c;
     }
 

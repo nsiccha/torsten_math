@@ -306,7 +306,7 @@ namespace torsten {
      * period map contracts.
      */
     void periodic_steady_state(const PMXDdeEvent& e) {
-      const int max_periods = controls_.as_max_num_steps;
+      const long int max_periods = controls_.as_max_num_steps;  // NOLINT(runtime/int)
       system_t base(f_, n_, p_, delay_sensitivities_, false, controls_.msgs);
       dsolve::PMXDdeRhs base_rhs = ss_rhs_;
       base.set_rhs(base_rhs);
@@ -315,8 +315,8 @@ namespace torsten {
       const double t_end = e.time + max_periods * e.ii;
       base_integrator.start(t_end - max_periods * e.ii, y_hist_, y_hist_);
       Eigen::VectorXd previous = y_hist_;
-      const int periods = regimen(
-          base_integrator, base_rhs, e, t_end, max_periods, false, [&](int) {
+      const long int periods = regimen(  // NOLINT(runtime/int)
+          base_integrator, base_rhs, e, t_end, max_periods, false, [&](long int) {  // NOLINT(runtime/int)
             const Eigen::VectorXd& x = base_integrator.state();
             const bool converged
                 = ((x - previous).array().abs()
@@ -339,7 +339,7 @@ namespace torsten {
       restart(e.time - periods * e.ii,
               add_scaled(e.time_sensitivities, -periods, e.ii_sensitivities));
       regimen(integrator_, ss_rhs_, e, e.time, periods, true,
-              [](int) { return false; });
+              [](long int) { return false; });  // NOLINT(runtime/int)
     }
 
     /**
@@ -359,14 +359,14 @@ namespace torsten {
      * @return the number of periods after which stop returned true, or -1
      */
     template <typename Integrator, typename Stop>
-    int regimen(Integrator& integrator, dsolve::PMXDdeRhs& rhs,
-                const PMXDdeEvent& e, double t_end, int n, bool sensitivities,
+    long int regimen(Integrator& integrator, dsolve::PMXDdeRhs& rhs,  // NOLINT(runtime/int)
+                const PMXDdeEvent& e, double t_end, long int n, bool sensitivities,  // NOLINT(runtime/int)
                 Stop&& stop) {
       const int c = e.cmt - 1;
-      int active = 0;
+      long int active = 0;  // NOLINT(runtime/int)
       // ends of the running infusions, with their time sensitivities
       std::deque<std::pair<double, Eigen::VectorXd> > ends;
-      auto set_rate = [&](int m) {
+      auto set_rate = [&](long int m) {  // NOLINT(runtime/int)
         rhs.rate.coeffRef(c) = m * e.ss_rate;
         if (sensitivities && e.ss_rate_sensitivities.size() > 0) {
           rhs.rate_sensitivities = Eigen::MatrixXd::Zero(n_, p_);
@@ -381,7 +381,7 @@ namespace torsten {
         }
         integrator.advance_to(t);
       };
-      for (int k = 0; k < n; ++k) {
+      for (long int k = 0; k < n; ++k) {  // NOLINT(runtime/int)
         const double t = t_end - (n - k) * e.ii;
         advance(t);
         if (k > 0 && stop(k)) {
