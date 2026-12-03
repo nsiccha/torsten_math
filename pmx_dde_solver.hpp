@@ -333,10 +333,11 @@ namespace torsten {
      * than three times that cap. Keeping the same final time gives matching windows
      * and dose times even for non-binary intervals; no translation or
      * coalescing of nearby jumps is needed. Event-time and interval
-     * sensitivities are integrated on every pass. The comparison uses the
-     * same dose-relative coordinates on both passes, applying S + y' dt/dp
-     * with the final dose's time derivative. The accepted integrator is in
-     * the time frame of the schedule. This is convergence of the represented
+     * sensitivities are integrated on every pass. Both histories are in
+     * the same physical-time coordinates, so compare their integrated
+     * fixed-time sensitivities directly. No moving-phase transformation is
+     * needed for this identity correspondence. The accepted integrator is
+     * in the time frame of the schedule. This is convergence of the represented
      * history, not a certificate for the exact periodic solution.
      * The burn-in uses the tighter of the integration tolerance and one
      * hundredth of the convergence tolerance, so integration error has room
@@ -367,11 +368,13 @@ namespace torsten {
         if (current.begin() > e.time - periods * e.ii
             && current.integrated_begin() == current.begin()) {
           if (previous) {
-            stan::math::internal::dde_history_translation phase;
-            phase.current_time_sensitivities = e.time_sensitivities;
-            phase.previous_time_sensitivities = e.time_sensitivities;
+            // These are the augmented histories needed to continue the
+            // same future schedule at the same physical time. Adding a
+            // common moving-phase derivative would instead differentiate
+            // the dense state interpolants, introducing a lower-order
+            // interpolation error into the sensitivity comparison.
             const auto comparison
-                = stan::math::internal::compare_history(current, *previous, phase);
+                = stan::math::internal::compare_history(current, *previous);
             if (comparison.matching_actions
                 && (comparison.max_abs_difference.array()
                     <= controls_.as_atol

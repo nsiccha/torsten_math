@@ -231,10 +231,17 @@ namespace torsten {
    *
    * Steady-state dosing (SS = 1) restarts from the steady state of the
    * dose's regimen. With II > 0 it is found by burn-in: the regimen is
-   * integrated from y_hist until the states at successive doses agree
-   * within as_rtol / as_atol, for at most as_max_num_steps dosing periods
-   * (an error otherwise), and the history before the dose is that of the
-   * last periods. With II = 0 (a constant infusion, AMT = 0) it is the
+   * integrated from y_hist for successively doubled numbers of periods,
+   * ending at the actual dose time. Two fully integrated maximum-delay
+   * histories must agree within as_rtol / as_atol in every state and
+   * fixed-time sensitivity component, including one-sided action limits.
+   * Each burn-in is capped at as_max_num_steps dosing periods (an error
+   * if convergence is not reached); their total is less than three times
+   * that cap. Burn-in uses integration tolerances no looser than one
+   * hundredth of the convergence tolerances. The accepted history and
+   * integrator continue through subsequent transient events; a reset or
+   * constant-infusion steady state restores rtol / atol.
+   * With II = 0 (a constant infusion, AMT = 0) it is the
    * equilibrium f(t, x, [x, ..., x]) + rate = 0, solved by Powell's method
    * from y_hist. SS = 2 (adding a steady state to the current state) is
    * refused: it relies on superposition, which nonlinear systems, and the
