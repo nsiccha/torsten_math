@@ -3,14 +3,14 @@
   "line": {
     "repo": "nsiccha/torsten_math",
     "ref": "dogfood",
-    "sha": "23e48a00f39db22d178bf210cd7177e7274198b5"
+    "sha": "272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a"
   },
   "upstream": {
     "repo": "metrumresearchgroup/torsten_math",
     "ref": "develop",
     "sha": "f679e574377fbe66f7acd53bce35701edf3149a4"
   },
-  "prepared_at": "2026-12-03T04:21:43Z",
+  "prepared_at": "2026-12-03T07:05:35Z",
   "problems": [
     {
       "id": "onecpt-equal-rates",
@@ -833,6 +833,74 @@
           ],
           "result": "passed",
           "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, all 3 tests passed. Both nonempty matrix-operand controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc. Unsafe baseline empty-matrix cases were not executed. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
+        }
+      ]
+    },
+    {
+      "id": "positive-infusion-rate-classification",
+      "role": "fix",
+      "title": "Small positive infusion rates also trigger a bolus",
+      "summary": "Event classification and actions treated rates below 1e-12 as a bolus while infusion generation accepted every positive rate. Changing mass units could therefore add an unintended bolus to an infusion. Bolus classification now consistently requires an exactly zero rate in event history, both event action overloads and delay-differential-equation schedule extraction.",
+      "repairs": [],
+      "upstream_refs": [],
+      "depends_on": [],
+      "requires": [],
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a",
+            "title": "Preserve infusion and event-gradient semantics across unit scales",
+            "original": [
+              "272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a"
+            ]
+          }
+        ],
+        "why_together": "The shared commit repairs two unit-dependent event defects: infusion classification and small event-gradient retention. Its four event-level regressions cover both; the commit is shared by their two problem entries."
+      },
+      "validation": [
+        {
+          "base": "272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a",
+          "native_build": "g++ 15.2.0, C++17, -O1; cached BridgeStan 2.9.0 dogfood Math tree (develop after 5.4.0), Eigen 5.0.1 and existing SUNDIALS/TBB/Google Test libraries",
+          "tests": [
+            "test/unit/pmx_infusion_rate_classification_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On 2026-12-03 at 272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a, all 4 event-level tests passed; the same 4 failed on 23e48a00f39db22d178bf210cd7177e7274198b5. The transient mass-unit, steady-state event-action and DDE amount/bioavailability tests passed, including mass scales down to 1e-16, positive rates below/at/above 1e-12, exact-zero bolus controls and preserved infusion duration and sensitivities. These are retained results from that shared four-test run, not additional tests or a new run. Full solver-suite, sanitizer, MPI, scientific and performance coverage are not claimed; MPI transport was not tested."
+        }
+      ]
+    },
+    {
+      "id": "small-event-gradient-retention",
+      "role": "fix",
+      "title": "Small nonzero event derivatives are discarded",
+      "summary": "Delay-differential-equation event-gradient extraction used Eigen's tolerance-based isZero() to discard a gradient vector. Nonzero derivatives could vanish after a change of units, including the bioavailability derivative of a very small amount. The check now uses isZero(0), retaining every nonzero derivative while preserving the exact-zero empty representation.",
+      "repairs": [],
+      "upstream_refs": [],
+      "depends_on": [],
+      "requires": [],
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a",
+            "title": "Preserve infusion and event-gradient semantics across unit scales",
+            "original": [
+              "272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a"
+            ]
+          }
+        ],
+        "why_together": "The shared commit repairs two unit-dependent event defects: infusion classification and small event-gradient retention. Its four event-level regressions cover both; the commit is shared by their two problem entries."
+      },
+      "validation": [
+        {
+          "base": "272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a",
+          "native_build": "g++ 15.2.0, C++17, -O1; cached BridgeStan 2.9.0 dogfood Math tree (develop after 5.4.0), Eigen 5.0.1 and existing SUNDIALS/TBB/Google Test libraries",
+          "tests": [
+            "test/unit/pmx_infusion_rate_classification_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On 2026-12-03 at 272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a, all 4 event-level tests passed; the same 4 failed on 23e48a00f39db22d178bf210cd7177e7274198b5. The small-event-gradient test passed for amounts 4, 4e-13 and 4e-16 and retained the exact-zero empty-vector control. The DDE amount/bioavailability test also passed for transient and steady-state events. These are retained results from that shared four-test run, not additional tests or a new run. Full solver-suite, sanitizer, MPI, scientific and performance coverage are not claimed; MPI transport was not tested."
         }
       ]
     }
