@@ -3,14 +3,14 @@
   "line": {
     "repo": "nsiccha/torsten_math",
     "ref": "dogfood",
-    "sha": "a70ec0ca6e960f2f202221ebce65f177f4d168bc"
+    "sha": "23e48a00f39db22d178bf210cd7177e7274198b5"
   },
   "upstream": {
     "repo": "metrumresearchgroup/torsten_math",
     "ref": "develop",
     "sha": "f679e574377fbe66f7acd53bce35701edf3149a4"
   },
-  "prepared_at": "2026-11-28T07:49:34Z",
+  "prepared_at": "2026-12-03T04:21:43Z",
   "problems": [
     {
       "id": "onecpt-equal-rates",
@@ -694,6 +694,145 @@
           ],
           "result": "passed",
           "detail": "Upstream develop without the commit, on Stan Math 5.2.0: 18 of 18 passed in the rk45 integrator test, so the failures need the ARKODE integrator."
+        }
+      ]
+    },
+    {
+      "id": "coupled-rhs-functor-lifetime",
+      "role": "fix",
+      "title": "Coupled PK/ODE models retain a dangling right-hand-side functor",
+      "summary": "The coupled pharmacokinetic/ordinary-differential-equation model factory passes its right-hand-side functor by value, but the returned model borrowed that temporary. Stateful functors could lose their resources before a solve. The model now owns its functor copy; the copy cost has not been benchmarked.",
+      "repairs": [],
+      "upstream_refs": [],
+      "depends_on": [],
+      "requires": [],
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "17df67de17a2abe266b439bac1984c5fb6c7c594",
+            "title": "Own the RHS functor in coupled PK/ODE models",
+            "original": [
+              "17df67de17a2abe266b439bac1984c5fb6c7c594"
+            ]
+          }
+        ],
+        "why_together": "The ownership change and deterministic lifetime, value and gradient regressions for both coupled model families are one repair."
+      },
+      "validation": [
+        {
+          "base": "23e48a00f39db22d178bf210cd7177e7274198b5",
+          "native_build": "g++ 15.2.0, C++17, -O1; cached BridgeStan 2.9.0 dogfood Math tree (develop after 5.4.0), Eigen 5.0.1, Boost 1.87.0, SUNDIALS 6.1.1 and TBB 2020.3",
+          "tests": [
+            "test/unit/pmx_coupled_functor_lifetime_test.cpp",
+            "test/unit/pmx_coupled_onecpt_test.cpp",
+            "test/unit/pmx_coupled_twocpt_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, all 4 lifetime/value/gradient tests passed, with 1 existing one-compartment and 5 existing two-compartment tests also passing. All 4 ownership controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc; their assertions stop before invoking dead state. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
+        }
+      ]
+    },
+    {
+      "id": "complex-step-derivatives",
+      "role": "fix",
+      "title": "Complex-step derivatives violate the chain rule and mishandle vector dimensions",
+      "summary": "The scalar pk_csda reverse callback ignored its incoming adjoint, producing wrong gradients for weighted, composed or unused results. Vector overloads allocated by input length rather than output length and did not validate the direction length. The repair scales by the output adjoint, sizes by the function result and rejects mismatched directions before indexing.",
+      "repairs": [],
+      "upstream_refs": [],
+      "depends_on": [],
+      "requires": [],
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "813a1784b7f366f9fc469019ddb8bac08dc44db9",
+            "title": "Fix complex-step reverse propagation and vector bounds",
+            "original": [
+              "813a1784b7f366f9fc469019ddb8bac08dc44db9"
+            ]
+          }
+        ],
+        "why_together": "Both vector overloads and the scalar reverse callback are corrected together with chain-rule, rectangular-output, empty-output and direction-size regressions."
+      },
+      "validation": [
+        {
+          "base": "23e48a00f39db22d178bf210cd7177e7274198b5",
+          "native_build": "g++ 15.2.0, C++17, -O1; cached BridgeStan 2.9.0 dogfood Math tree (develop after 5.4.0), Eigen 5.0.1, Boost 1.87.0, SUNDIALS 6.1.1 and TBB 2020.3",
+          "tests": [
+            "test/unit/pk_csda_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, all 6 tests passed. The 2 safe scalar chain-rule controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc. Unsafe baseline buffer-overrun cases were not executed. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
+        }
+      ]
+    },
+    {
+      "id": "model-end-time-gradients",
+      "role": "fix",
+      "title": "Packed model sensitivities read the wrong end-time operand",
+      "summary": "model_solve_d solves with a cloned end-time variable on a nested automatic-differentiation tape but previously extracted the derivative from the original outer variable. It now extracts from the cloned operand for both data and variable initial states, preventing stale or missing end-time gradients.",
+      "repairs": [],
+      "upstream_refs": [],
+      "depends_on": [],
+      "requires": [],
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "04050e6b5df11e2caeb2f4f8d2f1edcf1740e6c9",
+            "title": "Extract model end-time gradients from the nested operand",
+            "original": [
+              "04050e6b5df11e2caeb2f4f8d2f1edcf1740e6c9"
+            ]
+          }
+        ],
+        "why_together": "Both initial-state branches use the local end-time operand, with analytical endpoint and reconstruction regressions."
+      },
+      "validation": [
+        {
+          "base": "23e48a00f39db22d178bf210cd7177e7274198b5",
+          "native_build": "g++ 15.2.0, C++17, -O1; cached BridgeStan 2.9.0 dogfood Math tree (develop after 5.4.0), Eigen 5.0.1, Boost 1.87.0, SUNDIALS 6.1.1 and TBB 2020.3",
+          "tests": [
+            "test/unit/model_solve_d_time_test.cpp",
+            "test/unit/model_solver_d_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, both end-time regressions and all 24 existing model_solver_d tests passed. Both end-time controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
+        }
+      ]
+    },
+    {
+      "id": "matrix-sensitivity-operands",
+      "role": "fix",
+      "title": "Sensitivity packing repeats the first matrix variable and reads empty matrices",
+      "summary": "Transient and steady-state pk_vars packing used the count/value insertion overload, repeating only the first matrix variable instead of retaining each operand. It also read element zero of an empty matrix. The repair appends the actual column-major operands and skips empty matrices.",
+      "repairs": [],
+      "upstream_refs": [],
+      "depends_on": [],
+      "requires": [],
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "23e48a00f39db22d178bf210cd7177e7274198b5",
+            "title": "Pack distinct matrix variables in PK sensitivity operands",
+            "original": [
+              "23e48a00f39db22d178bf210cd7177e7274198b5"
+            ]
+          }
+        ],
+        "why_together": "Transient and steady-state packing are repaired together with operand-identity, gradient-routing and empty/data-matrix regressions."
+      },
+      "validation": [
+        {
+          "base": "23e48a00f39db22d178bf210cd7177e7274198b5",
+          "native_build": "g++ 15.2.0, C++17, -O1; cached BridgeStan 2.9.0 dogfood Math tree (develop after 5.4.0), Eigen 5.0.1, Boost 1.87.0, SUNDIALS 6.1.1 and TBB 2020.3",
+          "tests": [
+            "test/unit/pk_vars_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, all 3 tests passed. Both nonempty matrix-operand controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc. Unsafe baseline empty-matrix cases were not executed. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
         }
       ]
     }
