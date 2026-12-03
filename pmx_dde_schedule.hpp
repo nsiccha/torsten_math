@@ -138,7 +138,9 @@ namespace torsten {
         g.coeffRef(q) = local_[q].adj();
       }
       stan::math::set_zero_all_adjoints_nested();
-      if (g.isZero()) {
+      // Empty means exactly independent of the parameters, not merely a
+      // small derivative in the caller's choice of units.
+      if (g.isZero(0)) {
         return Eigen::VectorXd();
       }
       return g;
@@ -232,7 +234,6 @@ namespace torsten {
     const EM em(0, rec, theta_l, biovar_l, tlag_l, x_r, x_i);
     const auto& events = em.events();
 
-    const double eps = 1.0E-12;
     std::vector<PMXDdeEvent> res(events.size());
     for (size_t i = 0; i < events.size(); ++i) {
       PMXDdeEvent& e = res[i];
@@ -245,7 +246,7 @@ namespace torsten {
 
       // the bolus amount, as in Event::operator()
       e.amount = 0;
-      if (ev.force0 < eps && ev.cmt != 0) {
+      if (ev.force0 == 0 && ev.cmt != 0) {
         const auto& jp = ev.jump(std::abs(ev.cmt) - 1);
         e.amount = value_of(jp);
         e.amount_sensitivities = local.gradient(jp);

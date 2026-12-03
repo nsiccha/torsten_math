@@ -570,8 +570,9 @@ namespace torsten {
     }
 
     bool is_bolus_dosing(int i) const {
-      const double eps = 1.0E-12;
-      return is_dosing(i) && rate(i) < eps;
+      // RATE is a dimensional quantity: every positive rate is an infusion,
+      // including after a change of mass or time units.
+      return is_dosing(i) && rate(i) == 0;
     }
 
     /**

@@ -65,8 +65,7 @@ namespace torsten {
                            const model_t& model,
                            const integrator_type& integ) {
       using stan::math::value_of;
-      const double eps = 1.0E-12;
-      const jump_t jp = force0 < eps ? jump(std::abs(cmt) - 1) : 0.0;
+      const jump_t jp = force0 == 0 ? jump(std::abs(cmt) - 1) : 0.0;
       switch(id) {
       case 1:                   // EVID=3: reset
         y.setZero();
@@ -120,8 +119,7 @@ namespace torsten {
                            const integrator_type& integ,
                            const Ts... model_pars) {
       using stan::math::value_of;
-      const double eps = 1.0E-12;
-      const jump_t jp = force0 < eps ? jump(std::abs(cmt) - 1) : 0.0;
+      const jump_t jp = force0 == 0 ? jump(std::abs(cmt) - 1) : 0.0;
       std::vector<stan::math::var> vt;
       switch(id) {
       case 1:
