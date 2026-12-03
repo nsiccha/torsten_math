@@ -117,12 +117,11 @@ struct period_two_rhs {
   Eigen::Matrix<stan::return_type_t<T0, T1, T2, T3>, -1, 1>
   operator()(const T0&, const Eigen::Matrix<T1, -1, 1>& y,
              const Eigen::Matrix<T2, -1, -1>&,
-             const std::vector<T3>&, const std::vector<double>&,
+             const std::vector<T3>& theta, const std::vector<double>&,
              const std::vector<int>&, std::ostream*) const {
     Eigen::Matrix<stan::return_type_t<T0, T1, T2, T3>, -1, 1> out(2);
-    const double omega = std::acos(-1.0);
-    out(0) = -omega * y(1);
-    out(1) = omega * y(0);
+    out(0) = -theta[0] * y(1);
+    out(1) = theta[0] * y(0);
     return out;
   }
 };
@@ -207,6 +206,7 @@ TEST(pmx_dde_history, refuses_period_doubled_orbit) {
   history << 1.0, 0.0;
   EXPECT_THROW(torsten::pmx_solve_dde_rk45(
       period_two_rhs(), 2, time, amt, rate, ii, evid, cmt, addl, ss,
-      std::vector<double>{}, Eigen::VectorXd::Constant(1, 0.25), history,
+      std::vector<double>{std::acos(-1.0)},
+      Eigen::VectorXd::Constant(1, 0.25), history,
       1e-10, 1e-10, 100000, 1e-7, 1e-7, 16, nullptr), std::domain_error);
 }
