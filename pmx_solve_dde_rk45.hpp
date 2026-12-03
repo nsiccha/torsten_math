@@ -231,12 +231,12 @@ namespace torsten {
    *
    * Steady-state dosing (SS = 1) restarts from the steady state of the
    * dose's regimen. With II > 0 it is found by burn-in: the regimen is
-   * integrated from y_hist for successively doubled numbers of periods,
+   * integrated from y_hist for increasing pairs of adjacent period counts,
    * ending at the actual dose time. Two fully integrated maximum-delay
    * histories must agree within as_rtol / as_atol in every state and
    * fixed-time sensitivity component, including one-sided action limits.
    * Each burn-in is capped at as_max_num_steps dosing periods (an error
-   * if convergence is not reached); their total is less than three times
+   * if convergence is not reached); their total is less than four times
    * that cap. Burn-in uses integration tolerances no looser than one
    * hundredth of the convergence tolerances. The accepted history and
    * integrator continue through subsequent transient events; a reset or

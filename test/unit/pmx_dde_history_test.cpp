@@ -111,6 +111,21 @@ struct stationary_value_rhs {
     return out;
   }
 };
+
+struct period_two_rhs {
+  template <typename T0, typename T1, typename T2, typename T3>
+  Eigen::Matrix<stan::return_type_t<T0, T1, T2, T3>, -1, 1>
+  operator()(const T0&, const Eigen::Matrix<T1, -1, 1>& y,
+             const Eigen::Matrix<T2, -1, -1>&,
+             const std::vector<T3>&, const std::vector<double>&,
+             const std::vector<int>&, std::ostream*) const {
+    Eigen::Matrix<stan::return_type_t<T0, T1, T2, T3>, -1, 1> out(2);
+    const double omega = std::acos(-1.0);
+    out(0) = -omega * y(1);
+    out(1) = omega * y(0);
+    return out;
+  }
+};
 }  // namespace
 
 TEST(pmx_dde_history, long_run_positive_control) {
@@ -181,4 +196,17 @@ TEST(pmx_dde_history, decimal_interval_and_moving_dose_gradients) {
       compare(result(c, j + 1), expected, params);
     }
   }
+}
+
+TEST(pmx_dde_history, refuses_period_doubled_orbit) {
+  // This orbit repeats every two dosing intervals, not every interval.
+  // Histories from 2 and 4 periods agree, so doubling alone aliases it.
+  const std::vector<double> time{0.0}, amt{0.0}, rate{0.0}, ii{1.0};
+  const std::vector<int> evid{1}, cmt{1}, addl{0}, ss{1};
+  Eigen::VectorXd history(2);
+  history << 1.0, 0.0;
+  EXPECT_THROW(torsten::pmx_solve_dde_rk45(
+      period_two_rhs(), 2, time, amt, rate, ii, evid, cmt, addl, ss,
+      std::vector<double>{}, Eigen::VectorXd::Constant(1, 0.25), history,
+      1e-10, 1e-10, 100000, 1e-7, 1e-7, 16, nullptr), std::domain_error);
 }

@@ -328,9 +328,12 @@ namespace torsten {
      * integrated history. All state and sensitivity components, including
      * one-sided action limits, must agree within as_rtol / as_atol.
      *
-     * Each burn-in doubles the number of periods, capped at
-     * as_max_num_steps. The sum of the integrated dosing periods is less
-     * than three times that cap. Keeping the same final time gives matching windows
+     * Compare adjacent burn-in lengths k - 1 and k, with k drawn from an
+     * increasing geometric sequence ending at as_max_num_steps. Adjacent
+     * lengths distinguish an II-periodic state from a multi-period orbit
+     * that could agree at lengths k and 2k. The sum of integrated dosing
+     * periods is less than four times the cap. Keeping the same final time
+     * gives matching windows
      * and dose times even for non-binary intervals; no translation or
      * coalescing of nearby jumps is needed. Event-time and interval
      * sensitivities are integrated on every pass. Both histories are in
@@ -349,12 +352,10 @@ namespace torsten {
       const long int max_periods = controls_.as_max_num_steps;  // NOLINT(runtime/int)
       reset_integrator(burn_in_tolerance(controls_.rtol, controls_.as_rtol),
                        burn_in_tolerance(controls_.atol, controls_.as_atol));
-      using history_t = stan::math::internal::dde_history_snapshot;
-      std::unique_ptr<history_t> previous;
       double last_history_ratio = std::numeric_limits<double>::infinity();
       Eigen::Index last_history_component = -1;
       bool last_matching_actions = false;
-      for (long int periods = 1;;) {  // NOLINT(runtime/int)
+      auto burn_in = [&](long int periods) {  // NOLINT(runtime/int)
         ss_rhs_.rate.setZero();
         ss_rhs_.rate_sensitivities.resize(0, 0);
         system_.set_rhs(ss_rhs_);
@@ -362,40 +363,48 @@ namespace torsten {
                 add_scaled(e.time_sensitivities, -periods, e.ii_sensitivities));
         regimen(*integrator_, ss_rhs_, e, e.time, periods, true,
                 [](long int) { return false; });  // NOLINT(runtime/int)
-        auto current = integrator_->snapshot_history();
+        return integrator_->snapshot_history();
+      };
+      // Build backward from the cap so the sum of trial lengths is < 2 *
+      // max_periods, including a non-power-of-two cap. Division cannot
+      // overflow even when the public limit is LONG_MAX.
+      std::vector<long int> trials;  // NOLINT(runtime/int)
+      for (long int k = max_periods; k > 1; k /= 2) {  // NOLINT(runtime/int)
+        trials.push_back(k);
+      }
+      for (auto trial = trials.rbegin(); trial != trials.rend(); ++trial) {
+        const long int periods = *trial;  // NOLINT(runtime/int)
+        const auto previous = burn_in(periods - 1);
         // Exclude the supplied pre-start history, including its initial
         // action at the left endpoint, from both comparison windows.
+        if (previous.begin() <= e.time - (periods - 1) * e.ii
+            || previous.integrated_begin() != previous.begin()) {
+          continue;
+        }
+        const auto current = burn_in(periods);
         if (current.begin() > e.time - periods * e.ii
             && current.integrated_begin() == current.begin()) {
-          if (previous) {
-            // These are the augmented histories needed to continue the
-            // same future schedule at the same physical time. Adding a
-            // common moving-phase derivative would instead differentiate
-            // the dense state interpolants, introducing a lower-order
-            // interpolation error into the sensitivity comparison.
-            const auto comparison
-                = stan::math::internal::compare_history(current, *previous);
-            if (comparison.matching_actions
-                && (comparison.max_abs_difference.array()
-                    <= controls_.as_atol
-                           + controls_.as_rtol
-                                 * comparison.max_abs_value.array()).all()) {
-              return;
-            }
-            last_matching_actions = comparison.matching_actions;
-            last_history_ratio
-                = (comparison.max_abs_difference.array()
-                   / (controls_.as_atol
-                      + controls_.as_rtol * comparison.max_abs_value.array()))
-                      .maxCoeff(&last_history_component);
+          // These are the augmented histories needed to continue the
+          // same future schedule at the same physical time. Adding a
+          // common moving-phase derivative would instead differentiate
+          // the dense state interpolants, introducing a lower-order
+          // interpolation error into the sensitivity comparison.
+          const auto comparison
+              = stan::math::internal::compare_history(current, previous);
+          if (comparison.matching_actions
+              && (comparison.max_abs_difference.array()
+                  <= controls_.as_atol
+                         + controls_.as_rtol
+                               * comparison.max_abs_value.array()).all()) {
+            return;
           }
-          previous.reset(new history_t(std::move(current)));
+          last_matching_actions = comparison.matching_actions;
+          last_history_ratio
+              = (comparison.max_abs_difference.array()
+                 / (controls_.as_atol
+                    + controls_.as_rtol * comparison.max_abs_value.array()))
+                    .maxCoeff(&last_history_component);
         }
-        if (periods == max_periods) {
-          break;
-        }
-        // Avoid overflow even when the public limit is LONG_MAX.
-        periods = periods > max_periods / 2 ? max_periods : 2 * periods;
       }
       throw std::domain_error(
           std::string(function_name)
