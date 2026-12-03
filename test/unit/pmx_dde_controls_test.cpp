@@ -103,7 +103,7 @@ TEST(pmx_dde_controls, steady_state_limit_above_int_max) {
     GTEST_SKIP() << "long has no additional range over int";
   }
   // The limit is large, but this zero-dose stationary regimen converges in
-  // one period. This checks that the solver uses the long limit without
+  // a few periods. This checks that the solver uses the long limit without
   // executing billions of iterations (or narrowing it to a negative int).
   const double large_limit
       = std::ldexp(1.0, std::numeric_limits<int>::digits);

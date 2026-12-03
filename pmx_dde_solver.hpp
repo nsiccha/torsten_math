@@ -8,6 +8,7 @@
 #include <stan/math/torsten/pmx_dde_schedule.hpp>
 #include <Eigen/Dense>
 #include <deque>
+#include <memory>
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -292,54 +293,70 @@ namespace torsten {
     }
 
     /**
-     * Periodic steady state (II > 0), by burn-in: the regimen is integrated
-     * from the history y_hist for as many dosing periods as it takes the
-     * state at successive doses to agree within as_rtol / as_atol, at most
-     * as_max_num_steps periods.
+     * Periodic steady state (II > 0), by burn-in. Compare the complete
+     * maximum-delay windows of successively longer burn-ins ending just
+     * before the actual steady-state dose. Both windows must consist of
+     * integrated history. All state and sensitivity components, including
+     * one-sided action limits, must agree within as_rtol / as_atol.
      *
-     * The number of periods K is found on the base system, without
-     * sensitivities. The burn-in that is kept integrates the sensitivities
-     * over the K periods that end at the steady-state dose, so that its
-     * history is that of the regimen in the time frame of the schedule, and
-     * the derivatives with respect to the parameters, including the dose
-     * time and the interval, converge together with the state when the
-     * period map contracts.
+     * Each burn-in doubles the number of periods, capped at
+     * as_max_num_steps. The sum of the integrated dosing periods is less
+     * than three times that cap. Keeping the same final time gives matching windows
+     * and dose times even for non-binary intervals; no translation or
+     * coalescing of nearby jumps is needed. Event-time and interval
+     * sensitivities are integrated on every pass. The comparison uses the
+     * same dose-relative coordinates on both passes, applying S + y' dt/dp
+     * with the final dose's time derivative. The accepted integrator is in
+     * the time frame of the schedule. This is convergence of the represented
+     * history, not a certificate for the exact periodic solution.
      */
     void periodic_steady_state(const PMXDdeEvent& e) {
       const long int max_periods = controls_.as_max_num_steps;  // NOLINT(runtime/int)
-      system_t base(f_, n_, p_, delay_sensitivities_, false, controls_.msgs);
-      dsolve::PMXDdeRhs base_rhs = ss_rhs_;
-      base.set_rhs(base_rhs);
-      integrator_t base_integrator(function_name, base, tau_, controls_.rtol,
-                                   controls_.atol, controls_.max_num_steps);
-      const double t_end = e.time + max_periods * e.ii;
-      base_integrator.start(t_end - max_periods * e.ii, y_hist_, y_hist_);
-      Eigen::VectorXd previous = y_hist_;
-      const long int periods = regimen(  // NOLINT(runtime/int)
-          base_integrator, base_rhs, e, t_end, max_periods, false, [&](long int) {  // NOLINT(runtime/int)
-            const Eigen::VectorXd& x = base_integrator.state();
-            const bool converged
-                = ((x - previous).array().abs()
-                   <= controls_.as_atol + controls_.as_rtol * x.array().abs())
-                      .all();
-            previous = x;
-            return converged;
-          });
-      if (periods < 0) {
-        throw std::domain_error(
-            std::string(function_name)
-            + ": the steady state was not reached: the states at successive "
-              "doses still differ by more than as_rtol / as_atol after "
-              "as_max_num_steps = " + std::to_string(max_periods)
-            + " dosing periods (the regimen may not have an attracting "
-              "periodic solution)");
+      using history_t = stan::math::internal::dde_history_snapshot;
+      std::unique_ptr<history_t> previous;
+      for (long int periods = 1;;) {  // NOLINT(runtime/int)
+        ss_rhs_.rate.setZero();
+        ss_rhs_.rate_sensitivities.resize(0, 0);
+        system_.set_rhs(ss_rhs_);
+        restart(e.time - periods * e.ii,
+                add_scaled(e.time_sensitivities, -periods, e.ii_sensitivities));
+        regimen(integrator_, ss_rhs_, e, e.time, periods, true,
+                [](long int) { return false; });  // NOLINT(runtime/int)
+        auto current = integrator_.snapshot_history();
+        // Exclude the supplied pre-start history, including its initial
+        // action at the left endpoint, from both comparison windows.
+        if (current.begin() > e.time - periods * e.ii
+            && current.integrated_begin() == current.begin()) {
+          if (previous) {
+            stan::math::internal::dde_history_translation phase;
+            phase.current_time_sensitivities = e.time_sensitivities;
+            phase.previous_time_sensitivities = e.time_sensitivities;
+            const auto comparison
+                = stan::math::internal::compare_history(current, *previous, phase);
+            if (comparison.matching_actions
+                && (comparison.max_abs_difference.array()
+                    <= controls_.as_atol
+                           + controls_.as_rtol
+                                 * comparison.max_abs_value.array()).all()) {
+              return;
+            }
+          }
+          previous.reset(new history_t(std::move(current)));
+        }
+        if (periods == max_periods) {
+          break;
+        }
+        // Avoid overflow even when the public limit is LONG_MAX.
+        periods = periods > max_periods / 2 ? max_periods : 2 * periods;
       }
-
-      system_.set_rhs(ss_rhs_);
-      restart(e.time - periods * e.ii,
-              add_scaled(e.time_sensitivities, -periods, e.ii_sensitivities));
-      regimen(integrator_, ss_rhs_, e, e.time, periods, true,
-              [](long int) { return false; });  // NOLINT(runtime/int)
+      throw std::domain_error(
+          std::string(function_name)
+          + ": the steady state was not reached: complete integrated history "
+            "and sensitivities did not agree within as_rtol / as_atol for "
+            "burn-ins of up to as_max_num_steps = "
+          + std::to_string(max_periods)
+          + " dosing periods (the regimen may not have an attracting "
+            "periodic solution)");
     }
 
     /**
