@@ -3,14 +3,14 @@
   "line": {
     "repo": "nsiccha/torsten_math",
     "ref": "dogfood",
-    "sha": "272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a"
+    "sha": "bcdb7b8bd7a440aee597d186a96157ff765930fa"
   },
   "upstream": {
     "repo": "metrumresearchgroup/torsten_math",
     "ref": "develop",
     "sha": "f679e574377fbe66f7acd53bce35701edf3149a4"
   },
-  "prepared_at": "2026-12-03T07:05:35Z",
+  "prepared_at": "2026-12-05T02:42:58Z",
   "problems": [
     {
       "id": "onecpt-equal-rates",
@@ -645,7 +645,7 @@
       "id": "rk45-comparison-test-tolerances",
       "role": "fix",
       "title": "rk45 tests require Torsten's and Stan Math's rk45 to agree to float precision",
-      "summary": "Three test files check Torsten's rk45 integrator, which runs boost::odeint, against stan::math::integrate_ode_rk45 and require the two to agree to float precision or to 1e-10. Stan Math's develop branch replaced boost::odeint with SUNDIALS ARKODE in ode_rk45 on 13 October 2026, after its 5.4.0 release. Against that Stan Math the two solvers agree only to within their error control, and 21 of the 30 tests in the three files fail. The commit that repairs the tests changes no solver code; its message records the measurements behind the new bounds, among them that at a tolerance of 1e-12 the two solvers agree to about 1e-12. Released Stan Math through 5.4.0, which Torsten 0.93.0rc2 bundles, still runs boost::odeint in ode_rk45, so upstream meets these failures when it moves to a Stan Math release with the ARKODE integrator.",
+      "summary": "Three test files check Torsten's rk45 integrator, which runs boost::odeint, against stan::math::integrate_ode_rk45 and require the two to agree to float precision or to 1e-10. Stan Math's develop branch replaced boost::odeint with SUNDIALS ARKODE in ode_rk45 on 13 October 2026, after its 5.4.0 release. Against that Stan Math the two solvers agree only to within their error control, and 21 of the 30 tests in the three files fail. The commit that repairs the tests changes no solver code; its message records the measurements behind the new bounds, among them that at a tolerance of 1e-12 the two solvers agree to about 1e-12. Released Stan Math through 5.4.0, which Torsten 0.93.0 bundles, still runs boost::odeint in ode_rk45, so upstream meets these failures when it moves to a Stan Math release with the ARKODE integrator.",
       "repairs": [],
       "upstream_refs": [],
       "depends_on": [],
@@ -701,7 +701,7 @@
       "id": "coupled-rhs-functor-lifetime",
       "role": "fix",
       "title": "Coupled PK/ODE models retain a dangling right-hand-side functor",
-      "summary": "The coupled pharmacokinetic/ordinary-differential-equation model factory passes its right-hand-side functor by value, but the returned model borrowed that temporary. Stateful functors could lose their resources before a solve. The model now owns its functor copy; the copy cost has not been benchmarked.",
+      "summary": "The coupled pharmacokinetic/ordinary-differential-equation model factory passes its right-hand-side functor by value, but the returned model borrowed that temporary. Stateful functors could lose their resources before a solve. The model now owns its functor copy; the copy cost has not been benchmarked. Upstream's pmx_solve_onecpt_rk45, pmx_solve_onecpt_bdf, pmx_solve_twocpt_rk45 and pmx_solve_twocpt_bdf build this model. The functors that the Stan compiler generates have no data members, so the defect matters for C++ callers whose functor holds data.",
       "repairs": [],
       "upstream_refs": [],
       "depends_on": [],
@@ -717,7 +717,7 @@
             ]
           }
         ],
-        "why_together": "The ownership change and deterministic lifetime, value and gradient regressions for both coupled model families are one repair."
+        "why_together": "The ownership change and deterministic lifetime, value and gradient regressions for both coupled model families are one repair. The commit applies to Metrum develop unchanged."
       },
       "validation": [
         {
@@ -730,6 +730,24 @@
           ],
           "result": "passed",
           "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, all 4 lifetime/value/gradient tests passed, with 1 existing one-compartment and 5 existing two-compartment tests also passing. All 4 ownership controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc; their assertions stop before invoking dead state. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pmx_coupled_functor_lifetime_test.cpp"
+          ],
+          "result": "failed",
+          "detail": "On upstream develop with only the test file added, 0 of 4 tests passed. The ownership check fails before the model is used."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pmx_coupled_functor_lifetime_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On upstream develop with this commit, 4 of 4 tests passed."
         }
       ]
     },
@@ -737,7 +755,7 @@
       "id": "complex-step-derivatives",
       "role": "fix",
       "title": "Complex-step derivatives violate the chain rule and mishandle vector dimensions",
-      "summary": "The scalar pk_csda reverse callback ignored its incoming adjoint, producing wrong gradients for weighted, composed or unused results. Vector overloads allocated by input length rather than output length and did not validate the direction length. The repair scales by the output adjoint, sizes by the function result and rejects mismatched directions before indexing.",
+      "summary": "The scalar pk_csda reverse callback ignored its incoming adjoint, producing wrong gradients for weighted, composed or unused results. Vector overloads allocated by input length rather than output length and did not validate the direction length. The repair scales by the output adjoint, sizes by the function result and rejects mismatched directions before indexing. On upstream develop no solver calls pk_csda; only its unit test does.",
       "repairs": [],
       "upstream_refs": [],
       "depends_on": [],
@@ -753,7 +771,7 @@
             ]
           }
         ],
-        "why_together": "Both vector overloads and the scalar reverse callback are corrected together with chain-rule, rectangular-output, empty-output and direction-size regressions."
+        "why_together": "Both vector overloads and the scalar reverse callback are corrected together with chain-rule, rectangular-output, empty-output and direction-size regressions. The commit applies to Metrum develop unchanged."
       },
       "validation": [
         {
@@ -764,6 +782,24 @@
           ],
           "result": "passed",
           "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, all 6 tests passed. The 2 safe scalar chain-rule controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc. Unsafe baseline buffer-overrun cases were not executed. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pk_csda_test.cpp"
+          ],
+          "result": "failed",
+          "detail": "On upstream develop with the test file of this commit, the 2 scalar chain-rule tests failed. The tests that would read or write out of bounds there were not run."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pk_csda_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On upstream develop with this commit, 6 of 6 tests passed."
         }
       ]
     },
@@ -771,7 +807,7 @@
       "id": "model-end-time-gradients",
       "role": "fix",
       "title": "Packed model sensitivities read the wrong end-time operand",
-      "summary": "model_solve_d solves with a cloned end-time variable on a nested automatic-differentiation tape but previously extracted the derivative from the original outer variable. It now extracts from the cloned operand for both data and variable initial states, preventing stale or missing end-time gradients.",
+      "summary": "model_solve_d solves with a cloned end-time variable on a nested automatic-differentiation tape but previously extracted the derivative from the original outer variable. It now extracts from the cloned operand for both data and variable initial states, preventing stale or missing end-time gradients. On upstream develop the solvers use this code only in an MPI build, in the population solvers of the analytical models: pmx_solve_group_twocpt, pmx_solve_group_onecpt_effcpt and pmx_solve_group_twocpt_effcpt. It matters there when an event time or a lag time is a parameter. That is read from the code; no MPI build was run.",
       "repairs": [],
       "upstream_refs": [],
       "depends_on": [],
@@ -787,7 +823,7 @@
             ]
           }
         ],
-        "why_together": "Both initial-state branches use the local end-time operand, with analytical endpoint and reconstruction regressions."
+        "why_together": "Both initial-state branches use the local end-time operand, with analytical endpoint and reconstruction regressions. The commit applies to Metrum develop unchanged."
       },
       "validation": [
         {
@@ -799,6 +835,24 @@
           ],
           "result": "passed",
           "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, both end-time regressions and all 24 existing model_solver_d tests passed. Both end-time controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/model_solve_d_time_test.cpp"
+          ],
+          "result": "failed",
+          "detail": "On upstream develop with only the test file added, 0 of 2 tests passed."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/model_solve_d_time_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On upstream develop with this commit, 2 of 2 tests passed."
         }
       ]
     },
@@ -806,7 +860,7 @@
       "id": "matrix-sensitivity-operands",
       "role": "fix",
       "title": "Sensitivity packing repeats the first matrix variable and reads empty matrices",
-      "summary": "Transient and steady-state pk_vars packing used the count/value insertion overload, repeating only the first matrix variable instead of retaining each operand. It also read element zero of an empty matrix. The repair appends the actual column-major operands and skips empty matrices.",
+      "summary": "Transient and steady-state pk_vars packing used the count/value insertion overload, repeating only the first matrix variable instead of retaining each operand. It also read element zero of an empty matrix. The repair appends the actual column-major operands and skips empty matrices. Only the linear ODE model has matrix parameters. Upstream develop uses this packing in the population solvers of an MPI build, and none of them offers that model, so the defect affects C++ code that calls the packing functions directly.",
       "repairs": [],
       "upstream_refs": [],
       "depends_on": [],
@@ -822,7 +876,7 @@
             ]
           }
         ],
-        "why_together": "Transient and steady-state packing are repaired together with operand-identity, gradient-routing and empty/data-matrix regressions."
+        "why_together": "Transient and steady-state packing are repaired together with operand-identity, gradient-routing and empty/data-matrix regressions. The commit applies to Metrum develop unchanged."
       },
       "validation": [
         {
@@ -833,6 +887,24 @@
           ],
           "result": "passed",
           "detail": "On 2026-12-02 at 23e48a00f39db22d178bf210cd7177e7274198b5, all 3 tests passed. Both nonempty matrix-operand controls failed on a70ec0ca6e960f2f202221ebce65f177f4d168bc. Unsafe baseline empty-matrix cases were not executed. These are retained results from the four-fix candidate, not a new run or an independent upstream replay. Full-suite, sanitizer, MPI and performance coverage are not claimed."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pk_vars_test.cpp"
+          ],
+          "result": "failed",
+          "detail": "On upstream develop with only the test file added, the 2 tests with nonempty matrices failed. The test with an empty matrix was not run there, because the unrepaired code reads its first element."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "test/unit/pk_vars_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On upstream develop with this commit, 3 of 3 tests passed."
         }
       ]
     },
@@ -840,10 +912,13 @@
       "id": "positive-infusion-rate-classification",
       "role": "fix",
       "title": "Small positive infusion rates also trigger a bolus",
-      "summary": "Event classification and actions treated rates below 1e-12 as a bolus while infusion generation accepted every positive rate. Changing mass units could therefore add an unintended bolus to an infusion. Bolus classification now consistently requires an exactly zero rate in event history, both event action overloads and delay-differential-equation schedule extraction.",
+      "summary": "Event classification and actions treated rates below 1e-12 as a bolus while infusion generation accepted every positive rate. Changing mass units could therefore add an unintended bolus to an infusion. Bolus classification now consistently requires an exactly zero rate in event history, both event action overloads and delay-differential-equation schedule extraction. On upstream develop the public solvers show it: 100 units at RATE 10 in one compartment (CL 10, V 80), observed after 5 hours, leave 37.18 units in the central compartment. The same regimen in a mass unit that makes the rate 1e-13 leaves the equivalent of 90.71.",
       "repairs": [],
       "upstream_refs": [],
-      "depends_on": [],
+      "depends_on": [
+        "pmx-delay-equations",
+        "infusion-bioavailability"
+      ],
       "requires": [],
       "fix": {
         "branch": "dogfood",
@@ -856,7 +931,7 @@
             ]
           }
         ],
-        "why_together": "The shared commit repairs two unit-dependent event defects: infusion classification and small event-gradient retention. Its four event-level regressions cover both; the commit is shared by their two problem entries."
+        "why_together": "The shared commit repairs two unit-dependent event defects: infusion classification and small event-gradient retention. Its four event-level regressions cover both; the commit is shared by their two problem entries. The complete commit also changes the delay solver, and its test file uses the rate accessor that the infusion-bioavailability repair adds. For upstream develop alone, take its changes to ev_history.hpp and event.hpp; they apply directly."
       },
       "validation": [
         {
@@ -867,6 +942,25 @@
           ],
           "result": "passed",
           "detail": "On 2026-12-03 at 272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a, all 4 event-level tests passed; the same 4 failed on 23e48a00f39db22d178bf210cd7177e7274198b5. The transient mass-unit, steady-state event-action and DDE amount/bioavailability tests passed, including mass scales down to 1e-16, positive rates below/at/above 1e-12, exact-zero bolus controls and preserved infusion duration and sensitivities. These are retained results from that shared four-test run, not additional tests or a new run. Full solver-suite, sanitizer, MPI, scientific and performance coverage are not claimed; MPI transport was not tested."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "pmx_solve_onecpt with one infusion in five mass units"
+          ],
+          "result": "failed",
+          "detail": "Upstream develop gave 37.179086 in the central compartment, per mass unit, for rates of 10, 1e-8, 1e-11 and 1e-12, and 90.705229 for a rate of 1e-13."
+        },
+        {
+          "base": "f679e574377fbe66f7acd53bce35701edf3149a4",
+          "native_build": "GCC 15.2.0, C++17, -O1, the Stan Math tree bundled by Torsten 0.92.0 (Stan Math 5.2.0)",
+          "tests": [
+            "pmx_solve_onecpt with one infusion in five mass units",
+            "test/unit/pmx_infusion_rate_classification_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "On upstream develop with only the changes to ev_history.hpp and event.hpp, all five rates gave 37.179086, and 2 of 2 tests passed. The same 2 tests failed without the changes. They are the transient and the steady-state test of the file, with upstream's name for the rate accessor and upstream's convention that bioavailability scales the rate."
         }
       ]
     },
@@ -877,7 +971,10 @@
       "summary": "Delay-differential-equation event-gradient extraction used Eigen's tolerance-based isZero() to discard a gradient vector. Nonzero derivatives could vanish after a change of units, including the bioavailability derivative of a very small amount. The check now uses isZero(0), retaining every nonzero derivative while preserving the exact-zero empty representation.",
       "repairs": [],
       "upstream_refs": [],
-      "depends_on": [],
+      "depends_on": [
+        "pmx-delay-equations",
+        "infusion-bioavailability"
+      ],
       "requires": [],
       "fix": {
         "branch": "dogfood",
@@ -890,7 +987,7 @@
             ]
           }
         ],
-        "why_together": "The shared commit repairs two unit-dependent event defects: infusion classification and small event-gradient retention. Its four event-level regressions cover both; the commit is shared by their two problem entries."
+        "why_together": "The shared commit repairs two unit-dependent event defects: infusion classification and small event-gradient retention. Its four event-level regressions cover both; the commit is shared by their two problem entries. The code this entry repairs exists only in the fork's delay solver, and the test file also uses the rate accessor that the infusion-bioavailability repair adds."
       },
       "validation": [
         {
@@ -901,6 +998,159 @@
           ],
           "result": "passed",
           "detail": "On 2026-12-03 at 272e0e8a092ae247f6c9bc86ae2b02e3777dcf6a, all 4 event-level tests passed; the same 4 failed on 23e48a00f39db22d178bf210cd7177e7274198b5. The small-event-gradient test passed for amounts 4, 4e-13 and 4e-16 and retained the exact-zero empty-vector control. The DDE amount/bioavailability test also passed for transient and steady-state events. These are retained results from that shared four-test run, not additional tests or a new run. Full solver-suite, sanitizer, MPI, scientific and performance coverage are not claimed; MPI transport was not tested."
+        }
+      ]
+    },
+    {
+      "id": "dde-step-count-validation",
+      "role": "fix",
+      "title": "The delay solver converts invalid step limits to integers and narrows large ones",
+      "summary": "pmx_solve_dde_rk45 receives its step limits as floating-point numbers and converted them to integers without a check. For a limit that is not finite or is too large, that conversion is undefined in C++. A steady-state limit above the range of int was narrowed to a negative number of dosing periods. The solver now rejects limits that are not finite, are below one or are too large, names the control in the error, and keeps the period counters as long. Fractional limits are still truncated. The code exists only in the fork's delay solver.",
+      "repairs": [],
+      "upstream_refs": [],
+      "depends_on": [
+        "pmx-delay-equations"
+      ],
+      "requires": [],
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "1530f71fe6175564adb24752a3adaaa0b1ee448a",
+            "title": "Validate DDE control counts before conversion and retain long regimen counters",
+            "original": [
+              "1530f71fe6175564adb24752a3adaaa0b1ee448a"
+            ]
+          }
+        ],
+        "why_together": "The check keeps a large valid limit, and the counters have to be able to hold it. The commit applies to Metrum develop after the five commits of the delay solver."
+      },
+      "validation": [
+        {
+          "base": "23e48a00f39db22d178bf210cd7177e7274198b5",
+          "native_build": "g++ 15.2.0, C++17, -O1; Stan Math headers of nsiccha/math at 5ef8f8fe6e1186561b4b559b60af7e19ef008c10",
+          "tests": [
+            "test/unit/pmx_dde_controls_test.cpp"
+          ],
+          "result": "failed",
+          "detail": "Before the repair, the test with a steady-state limit above the range of int failed and the test of defaults and fractional limits passed. The other three tests were not run there, because the unchecked conversion is undefined."
+        },
+        {
+          "base": "1530f71fe6175564adb24752a3adaaa0b1ee448a",
+          "native_build": "g++ 15.2.0, C++17, -O1; Stan Math headers of nsiccha/math at 5ef8f8fe6e1186561b4b559b60af7e19ef008c10",
+          "tests": [
+            "test/unit/pmx_dde_controls_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "5 of 5 tests passed with the compiler's check for out-of-range conversions switched on (-fsanitize=float-cast-overflow)."
+        }
+      ]
+    },
+    {
+      "id": "dde-steady-state-history",
+      "role": "fix",
+      "title": "The delay solver accepts a periodic steady state before the delayed response has settled",
+      "summary": "For a repeated dose at steady state, pmx_solve_dde_rk45 stopped its run-in as soon as the states at two successive doses agreed. They can agree while the delayed response is still on its way, so values and gradients after the dose could be wrong. The solver now compares the whole stretch of history that the delays can reach, with its sensitivities, between adjacent run-in lengths. It also refuses a solution that repeats only every second period. Tighter integration and a longer run-in can cost time; that has not been measured. The code exists only in the fork's delay solver.",
+      "repairs": [],
+      "upstream_refs": [],
+      "depends_on": [
+        "pmx-delay-equations",
+        "dde-step-count-validation"
+      ],
+      "requires": [
+        {
+          "name": "History snapshots and their comparison in Stan Math's delay integrator",
+          "repo": "nsiccha/math",
+          "sha": "877282bb5159fbd4c2eb21550bf0b87a37c1f601",
+          "why": "The solver calls snapshot_history and compare_history. Without them Torsten's headers do not compile. They are on the dde-solver branch of nsiccha/math; on 5 December 2026 its dogfood branch did not have them yet."
+        }
+      ],
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "becc870f698e85dc10f4b553e527edc0f464088f",
+            "title": "Require convergence of retained DDE history and sensitivities",
+            "original": [
+              "becc870f698e85dc10f4b553e527edc0f464088f"
+            ]
+          },
+          {
+            "sha": "d07907321eced3606e2b7ecf7f59f892dbde17b2",
+            "title": "Use mutable autodiff handles in DDE history regressions",
+            "original": [
+              "d07907321eced3606e2b7ecf7f59f892dbde17b2"
+            ]
+          },
+          {
+            "sha": "4e039d9b087f14fcba8b0ad5f26805079dae8600",
+            "title": "Give periodic DDE history convergence adequate integration precision",
+            "original": [
+              "4e039d9b087f14fcba8b0ad5f26805079dae8600"
+            ]
+          },
+          {
+            "sha": "41a68661a57075a6bf534af842322b168807f3b2",
+            "title": "Compare retained DDE sensitivities in common physical-time coordinates",
+            "original": [
+              "41a68661a57075a6bf534af842322b168807f3b2"
+            ]
+          },
+          {
+            "sha": "775df10ce9177da2b093d905b937ea8002fe04ce",
+            "title": "Require adjacent-period DDE history agreement to reject aliased cycles",
+            "original": [
+              "775df10ce9177da2b093d905b937ea8002fe04ce"
+            ]
+          },
+          {
+            "sha": "bcdb7b8bd7a440aee597d186a96157ff765930fa",
+            "title": "Pass a valid frequency parameter in the period-two regression",
+            "original": [
+              "bcdb7b8bd7a440aee597d186a96157ff765930fa"
+            ]
+          }
+        ],
+        "why_together": "The first commit introduces the comparison and its tests. The others correct it: they tighten the integration it relies on, compare sensitivities at the same times, compare adjacent periods so that a two-period cycle is refused, and repair the tests. Only the last commit passes all six tests. The six commits apply to Metrum develop after the delay solver and the step-limit repair."
+      },
+      "validation": [
+        {
+          "base": "1530f71fe6175564adb24752a3adaaa0b1ee448a",
+          "native_build": "g++ 15.2.0, C++17, -O1, -fsanitize=float-cast-overflow; Stan Math headers of nsiccha/math at 877282bb5159fbd4c2eb21550bf0b87a37c1f601",
+          "tests": [
+            "test/unit/pmx_dde_history_test.cpp"
+          ],
+          "result": "failed",
+          "detail": "Before the repair, 4 of 6 tests failed. The long-run comparison and the test that refuses a two-period cycle passed."
+        },
+        {
+          "base": "41a68661a57075a6bf534af842322b168807f3b2",
+          "native_build": "g++ 15.2.0, C++17, -O1, -fsanitize=float-cast-overflow; Stan Math headers of nsiccha/math at 877282bb5159fbd4c2eb21550bf0b87a37c1f601",
+          "tests": [
+            "test/unit/pmx_dde_history_test.cpp"
+          ],
+          "result": "failed",
+          "detail": "Before adjacent periods were compared, the solver accepted the two-period cycle. Only that test was run."
+        },
+        {
+          "base": "bcdb7b8bd7a440aee597d186a96157ff765930fa",
+          "native_build": "g++ 15.2.0, C++17, -O1, -fsanitize=float-cast-overflow; Stan Math headers of nsiccha/math at 877282bb5159fbd4c2eb21550bf0b87a37c1f601",
+          "tests": [
+            "test/unit/pmx_dde_history_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "6 of 6 tests passed."
+        },
+        {
+          "base": "775df10ce9177da2b093d905b937ea8002fe04ce",
+          "native_build": "g++ 15.2.0, C++17, -O1, -fsanitize=float-cast-overflow; Stan Math headers of nsiccha/math at 877282bb5159fbd4c2eb21550bf0b87a37c1f601",
+          "tests": [
+            "test/unit/pmx_dde_controls_test.cpp",
+            "test/unit/pmx_solve_dde_rk45_test.cpp",
+            "test/unit/pmx_solve_dde_rk45_jacobian_test.cpp"
+          ],
+          "result": "passed",
+          "detail": "5 of 5, 12 of 12 and 6 of 6 tests passed. The last commit of the set changes only the history test file, so these three files were not run again."
         }
       ]
     }
